@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>極速狂飆：直線加速對決</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Orbitron', 'Microsoft JhengHei', sans-serif;
+            background-color: #030308;
+            overflow-x: hidden;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* 霓虹發光 */
+        .neon-glow-green {
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.6);
+        }
+        .neon-glow-red {
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.6);
+        }
+        .neon-text-blue {
+            text-shadow: 0 0 8px #00f0ff, 0 0 15px #00f0ff;
+        }
+        .neon-text-green {
+            text-shadow: 0 0 8px #10b981, 0 0 15px #10b981;
+        }
+        .neon-text-red {
+            text-shadow: 0 0 8px #ef4444, 0 0 15px #ef4444;
+        }
+        .neon-text-gold {
+            text-shadow: 0 0 8px #fbbf24, 0 0 15px #fbbf24;
+        }
+
+        /* 轉速指針旋轉過渡 */
+        #rpmPointer {
+            transform-origin: bottom center;
+            transition: transform 0.05s linear;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen text-white p-2">
+
+    <!-- 遊戲主容器 -->
+    <div class="relative flex flex-col items-center w-full max-w-2xl bg-slate-950/80 border border-slate-800 rounded-2xl p-4 shadow-2xl backdrop-blur-md">
+        
+        <!-- 頂部狀態列 -->
+        <div class="w-full flex justify-between items-center mb-3 px-2">
+            <div>
+                <h1 class="text-xl md:text-2xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-indigo-500">
+                    SPEED DRAG 1/4 MILE
+                </h1>
+                <p class="text-[10px] text-slate-400">直線加速挑戰賽</p>
+            </div>
+            <!-- 資金顯示 -->
+            <div class="flex items-center gap-2 bg-slate-900 border border-slate-800 px-4 py-1.5 rounded-full">
+                <span class="text-xs text-yellow-500 font-bold">CASH:</span>
+                <span id="cashDisplay" class="text-lg font-black text-yellow-400 neon-text-gold">$0</span>
+            </div>
+        </div>
+
+        <!-- 賽道畫面 Canvas -->
+        <div class="relative w-full aspect-[21/9] overflow-hidden rounded-xl border border-slate-700/50 bg-[#0d0d18]">
+            <canvas id="raceCanvas" class="w-full h-full block"></canvas>
+            
+            <!-- 倒數計時燈號號 -->
+            <div id="countdownOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-black/60 z-10 hidden">
+                <div class="flex gap-4 mb-2">
+                    <!-- 紅燈1 -->
+                    <div id="light1" class="w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-700 transition-all duration-100"></div>
+                    <!-- 紅燈2 -->
+                    <div id="light2" class="w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-700 transition-all duration-100"></div>
+                    <!-- 綠燈 -->
+                    <div id="light3" class="w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-700 transition-all duration-100"></div>
+                </div>
+                <p id="countdownText" class="text-3xl font-black tracking-widest text-white neon-text-blue">READY</p>
+            </div>
+
+            <!-- 換檔時機通知訊息（Perfect!, Good! 飄字） -->
+            <div id="shiftFeedback" class="absolute top-4 left-1/2 transform -translate-x-1/2 text-2xl font-black italic tracking-wider transition-all duration-300 opacity-0 scale-50 pointer-events-none z-10">
+                PERFECT!
+            </div>
+        </div>
+
+        <!-- 儀表板與改裝商店切換區 -->
+        <div class="w-full mt-4 grid grid-cols-1 md:grid-cols-12 gap-4">
+            
+            <!-- 商店/改裝控制板 (左側/上側) -->
+            <div id="shopPanel" class="md:col-span-5 bg-slate-900/60 p-4 rounded-xl border border-slate-800 flex flex-col justify-between">
+                <div>
+                    <h3 class="text-sm font-bold text-cyan-400 mb-3 tracking-wider border-b border-slate-800 pb-1 flex justify-between items-center">
+                        <span>🔧 車庫改裝與整備</span>
+                        <span id="carClassDisplay" class="text-xs bg-cyan-950 text-cyan-300 px-2 py-0.5 rounded font-black">CLASS D</span>
+                    </h3>
+                    
+                    <div class="space-y-2.5 text-xs">
+                        <!-- 引擎升級 -->
+                        <div class="flex justify-between items-center bg-slate-950/40 p-2 rounded border border-slate-800/60">
+                            <div>
+                                <p class="font-bold">引擎與進排氣 (馬力)</p>
+                                <p class="text-[10px] text-slate-500" id="engineStats">馬力: 150 HP | Lv.1</p>
+                            </div>
+                            <button id="upEngineBtn" class="bg-gradient-to-r from-amber-500 to-yellow-500 active:scale-95 text-slate-950 font-black px-3 py-1.5 rounded text-[11px] transition-all">
+                                升級 $300
+                            </button>
+                        </div>
+
+                        <!-- 輪胎升級 -->
+                        <div class="flex justify-between items-center bg-slate-950/40 p-2 rounded border border-slate-800/60">
+                            <div>
+                                <p class="font-bold">競賽熱熔胎 (抓地力)</p>
+                                <p class="text-[10px] text-slate-500" id="tireStats">起步打滑率: 35% | Lv.1</p>
+                            </div>
+                            <button id="upTiresBtn" class="bg-gradient-to-r from-amber-500 to-yellow-500 active:scale-95 text-slate-950 font-black px-3 py-1.5 rounded text-[11px] transition-all">
+                                升級 $250
+                            </button>
+                        </div>
+
+                        <!-- 變速箱升級 -->
+                        <div class="flex justify-between items-center bg-slate-950/40 p-2 rounded border border-slate-800/60">
+                            <div>
+                                <p class="font-bold">密齒比快排變速箱</p>
+                                <p class="text-[10px] text-slate-500" id="gearStats">換檔損失: 0.20s | Lv.1</p>
+                            </div>
+                            <button id="upGearboxBtn" class="bg-gradient-to-r from-amber-500 to-yellow-500 active:scale-95 text-slate-950 font-black px-3 py-1.5 rounded text-[11px] transition-all">
+                                升級 $200
+                            </button>
+                        </div>
+
+                        <!-- 氮氣加速器 -->
+                        <div class="flex justify-between items-center bg-slate-950/40 p-2 rounded border border-slate-800/60">
+                            <div>
+                                <p class="font-bold">NOS 氮氣系統 (加速)</p>
+                                <p class="text-[10px] text-slate-500" id="nosStats">增壓功率: +40HP | Lv.1</p>
+                            </div>
+                            <button id="upNosBtn" class="bg-gradient-to-r from-amber-500 to-yellow-500 active:scale-95 text-slate-950 font-black px-3 py-1.5 rounded text-[11px] transition-all">
+                                升級 $350
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-800/60">
+                    <button id="raceStartBtn" class="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 active:scale-95 text-white font-black rounded-lg tracking-wider text-sm shadow-[0_0_15px_rgba(16,185,129,0.3)] transition-all">
+                        🚀 開始極速競賽 (MATCH RACE)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 車輛狀態與賽事儀表板 (右側/下側) -->
+            <div class="md:col-span-7 bg-slate-900/60 p-4 rounded-xl border border-slate-800 flex flex-col md:flex-row items-center justify-around gap-4">
+                
+                <!-- 轉速表 RPM Gauge (圓形) -->
+                <div class="relative w-40 h-40 flex items-center justify-center">
+                    <!-- 圓盤背景弧度 -->
+                    <svg class="w-full h-full transform -rotate-90">
+                        <!-- 灰色底弧 -->
+                        <circle cx="80" cy="80" r="65" stroke="#1e293b" stroke-width="8" fill="transparent" stroke-dasharray="306 408" stroke-linecap="round"/>
+                        <!-- 綠色完美起跑區 -->
+                        <circle id="launchZoneCircle" cx="80" cy="80" r="65" stroke="#10b981" stroke-width="8" fill="transparent" stroke-dasharray="40 408" stroke-dashoffset="-180" stroke-linecap="round"/>
+                        <!-- 紅線紅線區 -->
+                        <circle cx="80" cy="80" r="65" stroke="#ef4444" stroke-width="8" fill="transparent" stroke-dasharray="60 408" stroke-dashoffset="-260" stroke-linecap="round"/>
+                    </svg>
+
+                    <!-- 中間數字狀態 -->
+                    <div class="absolute flex flex-col items-center justify-center text-center">
+                        <span id="gearDisplay" class="text-4xl font-black text-cyan-400 leading-none">N</span>
+                        <span class="text-[9px] text-slate-500 uppercase tracking-widest mt-1">GEAR</span>
+                        <span id="rpmDisplay" class="text-xs font-bold text-slate-300 mt-0.5">0 RPM</span>
+                    </div>
+
+                    <!-- 轉速表指針 -->
+                    <div id="rpmPointer" class="absolute w-1.5 h-16 bg-gradient-to-t from-red-500 to-yellow-400 rounded-full" style="transform: rotate(-120deg); top: 16px;"></div>
+                </div>
+
+                <!-- 儀表數據與操作按鈕 -->
+                <div class="flex-1 w-full flex flex-col justify-between h-full gap-3">
+                    <div class="grid grid-cols-2 gap-2 text-center">
+                        <div class="bg-slate-950/60 p-2 rounded border border-slate-800/40">
+                            <span class="text-[9px] text-slate-500 block">當前時速</span>
+                            <span id="speedDisplay" class="text-2xl font-black text-white leading-none">0</span>
+                            <span class="text-[9px] text-slate-400"> KM/H</span>
+                        </div>
+                        <div class="bg-slate-950/60 p-2 rounded border border-slate-800/40">
+                            <span class="text-[9px] text-slate-500 block">距離終點</span>
+                            <span id="distanceDisplay" class="text-xl font-black text-white leading-none">402</span>
+                            <span class="text-[9px] text-slate-400"> M</span>
+                        </div>
+                    </div>
+
+                    <!-- 遊戲即時控制按鈕 (對觸控極度友好) -->
+                    <div class="flex gap-2 w-full">
+                        <!-- 油門按鈕 -->
+                        <button id="gasBtn" class="flex-1 py-4 bg-gradient-to-t from-slate-800 to-slate-700 active:from-cyan-600 active:to-cyan-500 rounded-lg font-black text-xs border border-slate-600/40 select-none">
+                            🟢 油門 (SPACE)
+                        </button>
+                        <!-- 升檔按鈕 -->
+                        <button id="shiftBtn" class="flex-1 py-4 bg-gradient-to-t from-emerald-600 to-emerald-500 active:scale-95 text-slate-950 font-black text-xs rounded-lg border border-emerald-400/30 select-none shadow-[0_0_10px_rgba(16,185,129,0.2)]">
+                            ⚡ 升檔 (UP ARROW)
+                        </button>
+                        <!-- 氮氣按鈕 -->
+                        <button id="nosBtn" class="w-16 py-4 bg-gradient-to-t from-indigo-600 to-purple-600 active:scale-95 disabled:opacity-30 disabled:pointer-events-none text-white font-black text-xs rounded-lg border border-indigo-400/30 select-none">
+                            NOS (N)
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 結算選單覆蓋層 -->
+        <div id="resultOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/95 p-6 z-20 text-center rounded-2xl hidden">
+            <h2 id="resultTitle" class="text-4xl font-black mb-1 neon-text-green text-emerald-400 italic">VICTORY!</h2>
+            <p id="resultSub" class="text-slate-400 text-xs mb-6">你成功擊敗了對手！</p>
+            
+            <div class="grid grid-cols-2 gap-4 w-full max-w-sm bg-slate-900/80 p-5 rounded-xl border border-slate-800 mb-8">
+                <div class="text-center border-r border-slate-800">
+                    <p class="text-[10px] text-slate-500">你的時間</p>
+                    <p id="pTimeDisplay" class="text-2xl font-black text-cyan-400">10.45s</p>
+                    <p id="pMaxSpeed" class="text-[10px] text-slate-400">極速: 240 KM/H</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-[10px] text-slate-500">對手時間</p>
+                    <p id="oTimeDisplay" class="text-2xl font-black text-red-400">11.10s</p>
+                    <p id="oMaxSpeed" class="text-[10px] text-slate-400">極速: 220 KM/H</p>
+                </div>
+            </div>
+
+            <!-- 獎勵金 -->
+            <div class="mb-8">
+                <p class="text-xs text-slate-400">獲得獎金</p>
+                <p id="rewardCashDisplay" class="text-3xl font-black text-yellow-400 neon-text-gold">+$350</p>
+            </div>
+
+            <button id="closeResultBtn" class="w-full max-w-xs py-4 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 rounded-xl font-bold tracking-wider text-sm border border-cyan-400/20 shadow-lg active:scale-95 transition-all">
+                返回車庫改裝 (GARAGE)
+            </button>
+        </div>
+
+        <!-- 操作提示板 -->
+        <div class="w-full flex justify-between text-[10px] text-slate-500 mt-3 border-t border-slate-900 pt-2 px-1">
+            <span>操作: 按住 [空白鍵/油門鈕] 加油，[方向鍵上/Shift鍵/升檔鈕] 升檔，[N/NOS鈕] 釋放氮氣。</span>
+            <span class="text-cyan-500 font-bold">完美區間換檔有額外加速加成！</span>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 遊戲解析度與畫布設定 ---
+        const canvas = document.getElementById('raceCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 邏輯解析度 (寬、高維持 21:9 寬螢幕賽道感)
+        const GAME_WIDTH = 840;
+        const GAME_HEIGHT = 360;
+        canvas.width = GAME_WIDTH;
+        canvas.height = GAME_HEIGHT;
+
+        // UI 元件
+        const cashDisplay = document.getElementById('cashDisplay');
+        const countdownOverlay = document.getElementById('countdownOverlay');
+        const countdownText = document.getElementById('countdownText');
+        const shiftFeedback = document.getElementById('shiftFeedback');
+        const gearDisplay = document.getElementById('gearDisplay');
+        const rpmDisplay = document.getElementById('rpmDisplay');
+        const rpmPointer = document.getElementById('rpmPointer');
+        const speedDisplay = document.getElementById('speedDisplay');
+        const distanceDisplay = document.getElementById('distanceDisplay');
+        const resultOverlay = document.getElementById('resultOverlay');
+        const resultTitle = document.getElementById('resultTitle');
+        const resultSub = document.getElementById('resultSub');
+        const pTimeDisplay = document.getElementById('pTimeDisplay');
+        const pMaxSpeed = document.getElementById('pMaxSpeed');
+        const oTimeDisplay = document.getElementById('oTimeDisplay');
+        const oMaxSpeed = document.getElementById('oMaxSpeed');
+        const rewardCashDisplay = document.getElementById('rewardCashDisplay');
+        
+        // 按鈕元件
+        const upEngineBtn = document.getElementById('upEngineBtn');
+        const upTiresBtn = document.getElementById('upTiresBtn');
+        const upGearboxBtn = document.getElementById('upGearboxBtn');
+        const upNosBtn = document.getElementById('upNosBtn');
+        const raceStartBtn = document.getElementById('raceStartBtn');
+        const gasBtn = document.getElementById('gasBtn');
+        const shiftBtn = document.getElementById('shiftBtn');
+        const nosBtn = document.getElementById('nosBtn');
+        const closeResultBtn = document.getElementById('closeResultBtn');
+        const carClassDisplay = document.getElementById('carClassDisplay');
+
+        // 燈號
+        const light1 = document.getElementById('light1');
+        const light2 = document.getElementById('light2');
+        const light3 = document.getElementById('light3');
+
+        // --- 2. Web Audio API 音效合成引擎聲浪 ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let engineOsc = null;
+        let engineOsc2 = null; // 第二諧波增強低音
+        let engineGain = null;
+
+        function initEngineAudio() {
+            if (engineOsc) return; // 已經初始化
+            
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            // 建立主引擎振盪器 (鋸齒波 Sawtooth 對賽車聲浪最好)
+            engineOsc = audioCtx.createOscillator();
+            engineOsc.type = 'sawtooth';
+            
+            // 建立次諧波
+            engineOsc2 = audioCtx.createOscillator();
+            engineOsc2.type = 'triangle';
+
+            // 引擎增益結點
+            engineGain = audioCtx.createGain();
+            engineGain.gain.setValueAtTime(0, audioCtx.currentTime); // 預設靜音
+
+            // 連接
+            engineOsc.connect(engineGain);
+            engineOsc2.connect(engineGain);
+            engineGain.connect(audioCtx.destination);
+
+            engineOsc.start(0);
+            engineOsc2.start(0);
+        }
+
+        // 動態調整引擎聲浪頻率
+        function updateEngineSound(rpmPercent, isRunning, gear) {
+            if (!engineOsc) return;
+
+            if (!isRunning) {
+                engineGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+                return;
+            }
+
+            // 隨檔位升高，頻率略微降低增強厚重感
+            const baseFreq = 40 + (rpmPercent * 250) - (gear * 5);
+            
+            // 設定一主一次振盪器
+            engineOsc.frequency.setTargetAtTime(baseFreq, audioCtx.currentTime, 0.05);
+            engineOsc2.frequency.setTargetAtTime(baseFreq * 0.5, audioCtx.currentTime, 0.05);
+
+            // 音量控制 (高轉速時引擎更大聲，NOS 爆發更大聲)
+            let volume = 0.04 + (rpmPercent * 0.12);
+            if (playerCar.nosActive) volume *= 1.5;
+            engineGain.gain.setTargetAtTime(volume, audioCtx.currentTime, 0.05);
+        }
+
+        function playOneShotSound(type) {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'shift') {
+                // 變速箱切換「鏗」聲
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.05);
+                osc.frequency.exponentialRampToValueAtTime(80, now + 0.15);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            } else if (type === 'screech') {
+                // 燒胎打滑尖叫聲
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(900, now);
+                osc.frequency.linearRampToValueAtTime(1100, now + 0.3);
+                gain.gain.setValueAtTime(0.07, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (type === 'beep') {
+                // 倒數計時嗶
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(500, now);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            } else if (type === 'gobeep') {
+                // 綠燈出發嗶
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(900, now);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'nos') {
+                // 釋放 NOS 噴氣
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(60, now);
+                osc.frequency.exponentialRampToValueAtTime(40, now + 0.4);
+                
+                // 雜音過濾
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 600;
+                
+                osc.disconnect(gain);
+                osc.connect(filter);
+                filter.connect(gain);
+
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            } else if (type === 'victory') {
+                // 獲勝旋律
+                osc.type = 'triangle';
+                const notes = [261.63, 329.63, 392.00, 523.25]; // C E G C
+                notes.forEach((freq, idx) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.type = 'triangle';
+                    o.frequency.value = freq;
+                    o.connect(g);
+                    g.connect(audioCtx.destination);
+                    g.gain.setValueAtTime(0.15, now + idx * 0.12);
+                    g.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.12 + 0.3);
+                    o.start(now + idx * 0.12);
+                    o.stop(now + idx * 0.12 + 0.3);
+                });
+            } else if (type === 'defeat') {
+                // 失敗音效
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(120, now);
+                osc.frequency.linearRampToValueAtTime(80, now + 0.4);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            }
+        }
+
+        // --- 3. 遊戲狀態與升級設定 ---
+        let gameState = 'GARAGE'; // GARAGE, COUNTDOWN, RACING, RESULT
+        let cash = 100; // 初始資金
+
+        // 升級項目等級
+        const upgrades = {
+            engine: 1,      // 引擎 (增加最大馬力 & 提速上限)
+            tires: 1,       // 輪胎 (減少起步輪胎打滑時間與起步摩擦損失)
+            gearbox: 1,     // 變速箱 (縮短換檔冷卻/動力損失)
+            nos: 1          // NOS 氮氣系統 (提供爆發性的短時間推力)
+        };
+
+        // 賽道設定 (1/4 英里 = 約 402 公尺)
+        const TRACK_LENGTH = 402; 
+        
+        // 粒子容器
+        let smokeParticles = [];
+        let flameParticles = [];
+
+        // 玩家車輛狀態
+        const playerCar = {
+            x: 60,
+            y: 235,
+            width: 90,
+            height: 36,
+            speed: 0,        // KM/H
+            distance: 0,     // 公尺
+            gear: 0,         // 0: N, 1~5 檔
+            rpm: 800,        // 起始怠速
+            maxRpm: 8000,
+            nosAmount: 100,  // 氮氣剩餘量 %
+            nosActive: false,
+            wheelspin: 0,    // 打滑判定 (0 ~ 1.0)
+            shiftTimer: 0,   // 換檔動力流失計時
+            color: '#06b6d4', // 霓虹藍
+            
+            // 以下數值隨升級變化
+            horsepower: 150,
+            traction: 0.65,  // 抓地系數
+            shiftLossTime: 12, // 幀數
+            nosPower: 40,
+            
+            // 比賽計時
+            raceTime: 0
+        };
+
+        // 對手車輛狀態 (AI)
+        const opponentCar = {
+            x: 60,
+            y: 135,
+            width: 90,
+            height: 36,
+            speed: 0,
+            distance: 0,
+            gear: 1,
+            rpm: 800,
+            maxRpm: 8000,
+            color: '#eab308', // 霓虹金黃
+            
+            // 基礎 AI 屬性 (隨玩家車輛 Class/關卡 進化強度)
+            horsepower: 145,
+            traction: 0.70,
+            raceTime: 0
+        };
+
+        // 按鍵監聽
+        const keys = {};
+        let isGasPressed = false;
+
+        // 綁定鍵盤
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                isGasPressed = true;
+            }
+            if (e.code === 'ArrowUp' || e.code === 'ShiftLeft' || e.code === 'KeyF') {
+                e.preventDefault();
+                playerShiftUp();
+            }
+            if (e.code === 'KeyN') {
+                triggerNOS();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+            if (e.code === 'Space') {
+                isGasPressed = false;
+            }
+        });
+
+        // 綁定手機觸控事件
+        gasBtn.addEventListener('touchstart', (e) => { e.preventDefault(); isGasPressed = true; });
+        gasBtn.addEventListener('touchend', (e) => { e.preventDefault(); isGasPressed = false; });
+        gasBtn.addEventListener('mousedown', () => { isGasPressed = true; });
+        gasBtn.addEventListener('mouseup', () => { isGasPressed = false; });
+
+        shiftBtn.addEventListener('click', () => { playerShiftUp(); });
+        nosBtn.addEventListener('click', () => { triggerNOS(); });
+
+        // --- 4. 升級與商店控制 ---
+
+        function updateShopUI() {
+            // 引擎升級資料
+            const engineCost = upgrades.engine * 300;
+            const currentHp = 150 + (upgrades.engine - 1) * 35;
+            const nextHp = 150 + upgrades.engine * 35;
+            document.getElementById('engineStats').innerText = `馬力: ${currentHp} HP | Lv.${upgrades.engine}`;
+            upEngineBtn.innerText = upgrades.engine >= 10 ? 'MAX' : `升級 $${engineCost}`;
+            upEngineBtn.disabled = upgrades.engine >= 10 || cash < engineCost;
+
+            // 輪胎升級資料
+            const tireCost = upgrades.tires * 250;
+            const currentSpin = Math.max(5, 35 - (upgrades.tires - 1) * 3);
+            const nextSpin = Math.max(5, 35 - upgrades.tires * 3);
+            document.getElementById('tireStats').innerText = `起步打滑率: ${currentSpin}% | Lv.${upgrades.tires}`;
+            upTiresBtn.innerText = upgrades.tires >= 10 ? 'MAX' : `升級 $${tireCost}`;
+            upTiresBtn.disabled = upgrades.tires >= 10 || cash < tireCost;
+
+            // 變速箱升級資料
+            const gearboxCost = upgrades.gearbox * 200;
+            const currentLoss = (0.20 - (upgrades.gearbox - 1) * 0.02).toFixed(2);
+            document.getElementById('gearStats').innerText = `換檔損失: ${currentLoss}秒 | Lv.${upgrades.gearbox}`;
+            upGearboxBtn.innerText = upgrades.gearbox >= 10 ? 'MAX' : `升級 $${gearboxCost}`;
+            upGearboxBtn.disabled = upgrades.gearbox >= 10 || cash < gearboxCost;
+
+            // 氮氣升級資料
+            const nosCost = upgrades.nos * 350;
+            const currentNos = 40 + (upgrades.nos - 1) * 20;
+            document.getElementById('nosStats').innerText = `增壓功率: +${currentNos}HP | Lv.${upgrades.nos}`;
+            upNosBtn.innerText = upgrades.nos >= 10 ? 'MAX' : `升級 $${nosCost}`;
+            upNosBtn.disabled = upgrades.nos >= 10 || cash < nosCost;
+
+            // 資金
+            cashDisplay.innerText = `$${cash}`;
+
+            // 車輛級別評估
+            const avgLv = (upgrades.engine + upgrades.tires + upgrades.gearbox + upgrades.nos) / 4;
+            let carClass = 'CLASS D';
+            let classColor = 'bg-slate-800 text-slate-300';
+            if (avgLv >= 8) { carClass = 'CLASS S'; classColor = 'bg-red-950 text-red-400 border border-red-500'; }
+            else if (avgLv >= 5.5) { carClass = 'CLASS A'; classColor = 'bg-yellow-950 text-yellow-400 border border-yellow-500'; }
+            else if (avgLv >= 3.5) { carClass = 'CLASS B'; classColor = 'bg-purple-950 text-purple-400'; }
+            else if (avgLv >= 2) { carClass = 'CLASS C'; classColor = 'bg-cyan-950 text-cyan-400'; }
+            
+            carClassDisplay.className = `text-xs px-2 py-0.5 rounded font-black ${classColor}`;
+            carClassDisplay.innerText = carClass;
+        }
+
+        // 點擊升級事件
+        upEngineBtn.addEventListener('click', () => {
+            const cost = upgrades.engine * 300;
+            if (cash >= cost) {
+                cash -= cost;
+                upgrades.engine++;
+                updateShopUI();
+                playOneShotSound('shift');
+            }
+        });
+
+        upTiresBtn.addEventListener('click', () => {
+            const cost = upgrades.tires * 250;
+            if (cash >= cost) {
+                cash -= cost;
+                upgrades.tires++;
+                updateShopUI();
+                playOneShotSound('shift');
+            }
+        });
+
+        upGearboxBtn.addEventListener('click', () => {
+            const cost = upgrades.gearbox * 200;
+            if (cash >= cost) {
+                cash -= cost;
+                upgrades.gearbox++;
+                updateShopUI();
+                playOneShotSound('shift');
+            }
+        });
+
+        upNosBtn.addEventListener('click', () => {
+            const cost = upgrades.nos * 350;
+            if (cash >= cost) {
+                cash -= cost;
+                upgrades.nos++;
+                updateShopUI();
+                playOneShotSound('shift');
+            }
+        });
+
+        // 載入 localStorage 資料
+        if (localStorage.getItem('drag_cash')) {
+            cash = parseInt(localStorage.getItem('drag_cash'));
+            upgrades.engine = parseInt(localStorage.getItem('drag_eng') || '1');
+            upgrades.tires = parseInt(localStorage.getItem('drag_tire') || '1');
+            upgrades.gearbox = parseInt(localStorage.getItem('drag_gear') || '1');
+            upgrades.nos = parseInt(localStorage.getItem('drag_nos') || '1');
+        }
+
+        function saveGame() {
+            localStorage.setItem('drag_cash', cash);
+            localStorage.setItem('drag_eng', upgrades.engine);
+            localStorage.setItem('drag_tire', upgrades.tires);
+            localStorage.setItem('drag_gear', upgrades.gearbox);
+            localStorage.setItem('drag_nos', upgrades.nos);
+        }
+
+        updateShopUI();
+
+        // --- 5. 賽車起步與換檔逻辑 ---
+
+        function playerShiftUp() {
+            if (gameState !== 'RACING') return;
+            if (playerCar.gear >= 5) return; // 5檔封頂
+
+            const oldGear = playerCar.gear;
+            playerCar.gear++;
+            
+            // 換檔損失動力時間
+            playerCar.shiftTimer = playerCar.shiftLossTime;
+
+            // 判斷轉速時機是否完美
+            const rpmRatio = playerCar.rpm / playerCar.maxRpm;
+            let msg = "PERFECT SHIFT!";
+            let color = "text-emerald-400 neon-text-green";
+            let rpmDrop = 0.65; // 升檔轉速下降幅度
+
+            if (oldGear === 0) {
+                // 從空檔進一檔 (不算是常規升檔，視為起步)
+                playerCar.rpm = 3000;
+                return;
+            }
+
+            if (rpmRatio >= 0.88 && rpmRatio <= 0.94) {
+                // 完美完美區間
+                msg = "PERFECT!";
+                color = "text-emerald-400 neon-text-green";
+                // 給予額外速度獎勵
+                playerCar.speed += 12;
+                playOneShotSound('shift');
+            } else if (rpmRatio >= 0.80 && rpmRatio < 0.88) {
+                // 優秀區間
+                msg = "GOOD";
+                color = "text-yellow-400 neon-text-gold";
+                playerCar.speed += 5;
+                playOneShotSound('shift');
+            } else if (rpmRatio < 0.80) {
+                // 太早換檔
+                msg = "EARLY SHIFT";
+                color = "text-cyan-400 neon-text-blue";
+                rpmDrop = 0.55; // 轉速掉更多
+            } else {
+                // 過載
+                msg = "OVER REVS!";
+                color = "text-red-500 neon-text-red";
+                rpmDrop = 0.75;
+                playerCar.speed -= 8; // 速度懲罰
+            }
+
+            // 秀出飄字回饋
+            shiftFeedback.innerText = msg;
+            shiftFeedback.className = `absolute top-4 left-1/2 transform -translate-x-1/2 text-2xl font-black italic tracking-wider transition-all duration-100 opacity-100 scale-110 z-10 ${color}`;
+            
+            setTimeout(() => {
+                shiftFeedback.className = `absolute top-4 left-1/2 transform -translate-x-1/2 text-2xl font-black italic tracking-wider transition-all duration-300 opacity-0 scale-50 pointer-events-none z-10 ${color}`;
+            }, 800);
+
+            // 調整換檔後轉速
+            playerCar.rpm = playerCar.rpm * rpmDrop;
+        }
+
+        function triggerNOS() {
+            if (gameState !== 'RACING') return;
+            if (playerCar.nosAmount > 0 && !playerCar.nosActive && playerCar.gear >= 1) {
+                playerCar.nosActive = true;
+                playOneShotSound('nos');
+            }
+        }
+
+        // --- 6. 賽事啟動與倒數計時 ---
+
+        raceStartBtn.addEventListener('click', () => {
+            initEngineAudio();
+            startMatch();
+        });
+
+        closeResultBtn.addEventListener('click', () => {
+            resultOverlay.classList.add('hidden');
+            gameState = 'GARAGE';
+            updateShopUI();
+        });
+
+        function startMatch() {
+            gameState = 'COUNTDOWN';
+            countdownOverlay.classList.remove('hidden');
+            
+            // 重置雙方賽車
+            const avgUpgrade = (upgrades.engine + upgrades.tires + upgrades.gearbox + upgrades.nos) / 4;
+            
+            // 載入玩家升級屬性
+            playerCar.horsepower = 150 + (upgrades.engine - 1) * 35;
+            playerCar.traction = 0.65 + (upgrades.tires - 1) * 0.035;
+            playerCar.shiftLossTime = Math.max(4, 12 - (upgrades.gearbox - 1) * 1);
+            playerCar.nosPower = 40 + (upgrades.nos - 1) * 20;
+
+            playerCar.x = 60;
+            playerCar.speed = 0;
+            playerCar.distance = 0;
+            playerCar.gear = 0; // N 空檔
+            playerCar.rpm = 800; // 怠速
+            playerCar.nosAmount = 100;
+            playerCar.nosActive = false;
+            playerCar.wheelspin = 0;
+            playerCar.raceTime = 0;
+
+            // 動態調整 AI 強度與玩家配對
+            opponentCar.horsepower = 140 + (avgUpgrade - 1) * 34 + (Math.random() - 0.5) * 15;
+            opponentCar.traction = 0.62 + (avgUpgrade - 1) * 0.03 + (Math.random() - 0.5) * 0.05;
+            opponentCar.x = 60;
+            opponentCar.speed = 0;
+            opponentCar.distance = 0;
+            opponentCar.gear = 1;
+            opponentCar.rpm = 800;
+            opponentCar.raceTime = 0;
+
+            // 乾淨重設粒子
+            smokeParticles = [];
+            flameParticles = [];
+
+            // 熄燈初始化
+            light1.className = "w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-700";
+            light2.className = "w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-700";
+            light3.className = "w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-700";
+            countdownText.innerText = "HOLD ACCELERATOR";
+            countdownText.className = "text-xl font-bold tracking-widest text-slate-400";
+
+            let countdownStep = 0;
+            
+            const timer = setInterval(() => {
+                if (countdownStep === 0) {
+                    // 紅燈1亮起
+                    light1.className = "w-12 h-12 rounded-full bg-red-500 border-2 border-red-300 shadow-[0_0_15px_#ef4444]";
+                    countdownText.innerText = "READY... 3";
+                    countdownText.className = "text-2xl font-black text-red-500 neon-text-red";
+                    playOneShotSound('beep');
+                } else if (countdownStep === 1) {
+                    // 紅燈2亮起
+                    light2.className = "w-12 h-12 rounded-full bg-red-500 border-2 border-red-300 shadow-[0_0_15px_#ef4444]";
+                    countdownText.innerText = "READY... 2";
+                    playOneShotSound('beep');
+                } else if (countdownStep === 2) {
+                    // 倒數 1
+                    countdownText.innerText = "READY... 1";
+                    playOneShotSound('beep');
+                } else if (countdownStep === 3) {
+                    // 綠燈亮起！出發！
+                    light1.className = "w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-700";
+                    light2.className = "w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-700";
+                    light3.className = "w-12 h-12 rounded-full bg-emerald-500 border-2 border-emerald-300 shadow-[0_0_15px_#10b981]";
+                    countdownText.innerText = "LAUNCH! GO!";
+                    countdownText.className = "text-4xl font-black italic text-emerald-400 neon-text-green animate-bounce";
+                    playOneShotSound('gobeep');
+
+                    // 檢查起跑轉速
+                    gameState = 'RACING';
+                    launchCheck();
+                } else if (countdownStep === 4) {
+                    countdownOverlay.classList.add('hidden');
+                    clearInterval(timer);
+                }
+                countdownStep++;
+            }, 1000);
+        }
+
+        // 完美起步判定
+        function launchCheck() {
+            playerCar.gear = 1; // 自動切一檔
+            const rpmRatio = playerCar.rpm / playerCar.maxRpm;
+            
+            // 完美起步區間 6000 ~ 7000 RPM (0.75 ~ 0.885)
+            if (rpmRatio >= 0.73 && rpmRatio <= 0.88) {
+                // 完美起步
+                playerCar.wheelspin = 0.05; // 幾乎沒打滑
+                playerCar.speed = 35;
+                spawnTireSmoke(playerCar.x, playerCar.y + 15, 25);
+                showLaunchFeedback("PERFECT LAUNCH!", "text-emerald-400 neon-text-green");
+            } else if (rpmRatio > 0.88) {
+                // 轉速太高，嚴重打滑
+                playerCar.wheelspin = 0.95;
+                playerCar.speed = 10;
+                playOneShotSound('screech');
+                spawnTireSmoke(playerCar.x, playerCar.y + 15, 50);
+                showLaunchFeedback("WHEELSPIN! TOO MUCH GAS!", "text-red-500 neon-text-red");
+            } else if (rpmRatio < 0.73 && rpmRatio > 0.40) {
+                // 起步好
+                playerCar.wheelspin = 0.15;
+                playerCar.speed = 25;
+                spawnTireSmoke(playerCar.x, playerCar.y + 15, 10);
+                showLaunchFeedback("GOOD LAUNCH", "text-yellow-400 neon-text-gold");
+            } else {
+                // 轉速太低，熄火式慢起步
+                playerCar.wheelspin = 0.01;
+                playerCar.speed = 5;
+                playerCar.rpm = 1000;
+                showLaunchFeedback("ENGINE BOGGED DOWN!", "text-cyan-400 neon-text-blue");
+            }
+        }
+
+        function showLaunchFeedback(text, cssClass) {
+            shiftFeedback.innerText = text;
+            shiftFeedback.className = `absolute top-4 left-1/2 transform -translate-x-1/2 text-xl font-black italic tracking-wider transition-all duration-100 opacity-100 scale-110 z-10 ${cssClass}`;
+            setTimeout(() => {
+                shiftFeedback.className = `absolute top-4 left-1/2 transform -translate-x-1/2 text-xl font-black italic tracking-wider transition-all duration-300 opacity-0 scale-50 pointer-events-none z-10 ${cssClass}`;
+            }, 1200);
+        }
+
+        // --- 7. 粒子引擎 (粒子特效) ---
+
+        function spawnTireSmoke(x, y, count) {
+            for (let i = 0; i < count; i++) {
+                smokeParticles.push({
+                    x: x + (Math.random() - 0.5) * 10,
+                    y: y + (Math.random() - 0.5) * 6,
+                    vx: -(Math.random() * 4 + 1),
+                    vy: -(Math.random() * 1.5),
+                    size: Math.random() * 10 + 5,
+                    alpha: 0.8,
+                    decay: Math.random() * 0.02 + 0.01
+                });
+            }
+        }
+
+        function spawnExhaustFlame(x, y) {
+            // 車尾噴火
+            flameParticles.push({
+                x: x - 45,
+                y: y + 8,
+                vx: -(Math.random() * 6 + 4),
+                vy: (Math.random() - 0.5) * 2,
+                size: Math.random() * 6 + 4,
+                alpha: 1.0,
+                color: ['#ff3300', '#ff9900', '#ffea00'][Math.floor(Math.random() * 3)]
+            });
+        }
+
+        function spawnNosTrail(x, y) {
+            // 氮氣藍色火焰與尾流
+            flameParticles.push({
+                x: x - 45,
+                y: y + 8,
+                vx: -(Math.random() * 10 + 8),
+                vy: (Math.random() - 0.5) * 3,
+                size: Math.random() * 8 + 4,
+                alpha: 1.0,
+                color: ['#00f0ff', '#0099ff', '#ffffff'][Math.floor(Math.random() * 3)]
+            });
+        }
+
+        function updateParticles() {
+            // 煙霧更新
+            for (let i = smokeParticles.length - 1; i >= 0; i--) {
+                const p = smokeParticles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= p.decay;
+                p.size += 0.2; // 煙霧擴散
+
+                if (p.alpha <= 0) {
+                    smokeParticles.splice(i, 1);
+                }
+            }
+
+            // 火焰更新
+            for (let i = flameParticles.length - 1; i >= 0; i--) {
+                const p = flameParticles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= 0.05;
+                p.size *= 0.95;
+
+                if (p.alpha <= 0 || p.size < 0.5) {
+                    flameParticles.splice(i, 1);
+                }
+            }
+        }
+
+        // --- 8. 物理運動與 AI 計算機制 ---
+
+        function updatePhysics() {
+            if (gameState === 'COUNTDOWN') {
+                // 倒數計時階段：踩油門能拉轉速，但不能前進
+                if (isGasPressed) {
+                    playerCar.rpm += 320;
+                    if (playerCar.rpm > playerCar.maxRpm) {
+                        playerCar.rpm = playerCar.maxRpm - (Math.random() * 150); // 彈簧般的回彈 (紅線斷油感)
+                    }
+                } else {
+                    playerCar.rpm -= 150;
+                    if (playerCar.rpm < 800) playerCar.rpm = 800;
+                }
+                
+                // 動態聲浪
+                updateEngineSound(playerCar.rpm / playerCar.maxRpm, true, 0);
+                return;
+            }
+
+            if (gameState !== 'RACING') {
+                updateEngineSound(0, false, 0);
+                return;
+            }
+
+            // --- 玩家賽車物理 ---
+            playerCar.raceTime += 1 / 60;
+
+            // 1. 換檔損失計算 (動力中斷)
+            if (playerCar.shiftTimer > 0) {
+                playerCar.shiftTimer--;
+                playerCar.speed *= 0.995; // 風阻減速
+                playerCar.rpm = Math.max(800, playerCar.rpm - 150);
+            } else {
+                // 正常加速邏輯
+                if (isGasPressed) {
+                    // a. 轉速提升 (根據馬力、檔位)
+                    // 低檔位轉速爬升極快，高檔位爬升變慢
+                    const rpmGain = (playerCar.horsepower / (playerCar.gear * 2.2)) * 1.5;
+                    playerCar.rpm += rpmGain;
+
+                    // 爆缸/紅線斷油判定
+                    if (playerCar.rpm >= playerCar.maxRpm) {
+                        playerCar.rpm = playerCar.maxRpm - (Math.random() * 200);
+                        // 超速斷油懲罰
+                        playerCar.speed *= 0.99;
+                    }
+
+                    // b. 打滑恢復邏輯
+                    if (playerCar.wheelspin > 0) {
+                        playerCar.wheelspin -= 0.02 * playerCar.traction;
+                        if (playerCar.wheelspin < 0) playerCar.wheelspin = 0;
+                        
+                        // 打滑產生輪胎煙霧
+                        spawnTireSmoke(playerCar.x, playerCar.y + 15, 2);
+                    }
+
+                    // c. 計算實際推力與車速
+                    // 檔位傳動係數 (1檔扭力大加速快，極速低；5檔反之)
+                    const gearRatios = [0, 4.0, 2.5, 1.8, 1.3, 1.0];
+                    const gearRatio = gearRatios[playerCar.gear] || 1.0;
+
+                    let acceleration = (playerCar.horsepower * gearRatio * 0.0035) * (1 - playerCar.wheelspin);
+                    
+                    // 氮氣爆發！
+                    if (playerCar.nosActive && playerCar.nosAmount > 0) {
+                        acceleration += playerCar.nosPower * 0.01;
+                        playerCar.nosAmount -= 1.2; // 消耗氮氣
+                        spawnNosTrail(playerCar.x, playerCar.y);
+
+                        if (playerCar.nosAmount <= 0) {
+                            playerCar.nosAmount = 0;
+                            playerCar.nosActive = false;
+                        }
+                    }
+
+                    // 阻力 (風阻與摩擦阻力隨速度平方呈正比)
+                    const drag = playerCar.speed * playerCar.speed * 0.00015;
+                    playerCar.speed += acceleration - drag;
+                } else {
+                    // 鬆開油門減速
+                    playerCar.speed *= 0.985;
+                    playerCar.rpm -= 180;
+                    if (playerCar.rpm < 800) playerCar.rpm = 800;
+                }
+            }
+
+            // 車速不可為負
+            if (playerCar.speed < 0) playerCar.speed = 0;
+
+            // 換算成公尺跑完跑道的比例 (1 KM/H = 0.278 M/S)
+            // 除以 60 得到每幀的前進距離
+            const pDistanceDelta = (playerCar.speed * 0.278) / 60;
+            playerCar.distance += pDistanceDelta;
+
+            // 排氣管小火星 (只要在高轉速或是有加油門就會噴火花)
+            if (playerCar.rpm > 5500 && Math.random() < 0.25) {
+                spawnExhaustFlame(playerCar.x, playerCar.y);
+            }
+
+            // --- 對手賽車物理 (AI) ---
+            opponentCar.raceTime += 1 / 60;
+
+            // 極簡 AI 控制
+            // 倒數完 AI 以合理的轉速直接起步
+            if (opponentCar.speed === 0) {
+                opponentCar.speed = 28;
+                opponentCar.rpm = 5000;
+            }
+
+            // AI 擬真升檔
+            const aiRpmRatio = opponentCar.rpm / opponentCar.maxRpm;
+            if (aiRpmRatio >= 0.88) {
+                // AI 升檔
+                if (opponentCar.gear < 5) {
+                    opponentCar.gear++;
+                    opponentCar.rpm = opponentCar.rpm * 0.65;
+                }
+            } else {
+                opponentCar.rpm += (opponentCar.horsepower / (opponentCar.gear * 2.1)) * 1.4;
+                if (opponentCar.rpm >= opponentCar.maxRpm) {
+                    opponentCar.rpm = opponentCar.maxRpm - 150;
+                }
+            }
+
+            // AI 氮氣啟動時機 (跑完一半且檔位在 3 檔以上)
+            let aiNosAcc = 0;
+            if (opponentCar.distance > TRACK_LENGTH * 0.35 && opponentCar.gear >= 3 && Math.random() < 0.1) {
+                aiNosAcc = 1.2; // NOS 噴發加速
+            }
+
+            const aiGearRatios = [0, 4.0, 2.5, 1.8, 1.3, 1.0];
+            const aiRatio = aiGearRatios[opponentCar.gear] || 1.0;
+            const aiAcceleration = (opponentCar.horsepower * aiRatio * 0.0034) + aiNosAcc;
+            const aiDrag = opponentCar.speed * opponentCar.speed * 0.00015;
+            
+            opponentCar.speed += aiAcceleration - aiDrag;
+            if (opponentCar.speed < 0) opponentCar.speed = 0;
+
+            const oDistanceDelta = (opponentCar.speed * 0.278) / 60;
+            opponentCar.distance += oDistanceDelta;
+
+            // 雙方在畫面上對應的 X 座標 (最高移動到畫布的 80% 長度，剩下代表領先落後的比例)
+            // 這是利用賽事完成度來在 Canvas 內平滑渲染兩台車
+            const maxTrackRenderWidth = GAME_WIDTH - 150;
+            playerCar.x = 60 + (playerCar.distance / TRACK_LENGTH) * maxTrackRenderWidth;
+            opponentCar.x = 60 + (opponentCar.distance / TRACK_LENGTH) * maxTrackRenderWidth;
+
+            // 聲浪即時渲染
+            updateEngineSound(playerCar.rpm / playerCar.maxRpm, true, playerCar.gear);
+
+            // 檢查終點線判定
+            if (playerCar.distance >= TRACK_LENGTH || opponentCar.distance >= TRACK_LENGTH) {
+                finishRace();
+            }
+        }
+
+        // 比賽結束
+        function finishRace() {
+            gameState = 'RESULT';
+            
+            // 強制跑完，如果一方未達 402m 則補足時間
+            const pTime = playerCar.raceTime;
+            const oTime = opponentCar.raceTime;
+
+            pTimeDisplay.innerText = `${pTime.toFixed(2)}s`;
+            oTimeDisplay.innerText = `${oTime.toFixed(2)}s`;
+
+            pMaxSpeed.innerText = `極速: ${(playerCar.speed * 1.1).toFixed(0)} KM/H`;
+            oMaxSpeed.innerText = `極速: ${(opponentCar.speed * 1.1).toFixed(0)} KM/H`;
+
+            if (playerCar.distance >= opponentCar.distance) {
+                // 玩家獲勝！
+                resultTitle.innerText = "VICTORY!";
+                resultTitle.className = "text-4xl font-black mb-1 text-emerald-400 neon-text-green italic";
+                resultSub.innerText = "你以壓倒性的起跑與完美換檔擊敗了對手！";
+                
+                // 獎勵金計算 (隨關卡/引擎強度提升)
+                const baseReward = 350;
+                const bonus = Math.floor(upgrades.engine * 50);
+                const totalReward = baseReward + bonus;
+                rewardCashDisplay.innerText = `+$${totalReward}`;
+                cash += totalReward;
+                playOneShotSound('victory');
+            } else {
+                // 失敗
+                resultTitle.innerText = "DEFEAT";
+                resultTitle.className = "text-4xl font-black mb-1 text-red-500 neon-text-red italic";
+                resultSub.innerText = "差一點！對手的動力更強。快回車庫改裝你的野獸吧！";
+                
+                const pityReward = 150;
+                rewardCashDisplay.innerText = `+$${pityReward}`;
+                cash += pityReward;
+                playOneShotSound('defeat');
+            }
+
+            saveGame();
+            resultOverlay.classList.remove('hidden');
+        }
+
+        // --- 9. 畫面渲染繪製 ---
+
+        function drawScene() {
+            // 清理
+            ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+            // 1. 繪製精美霓虹星空夜景 (漸層背景)
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+            bgGrad.addColorStop(0, '#04040a');
+            bgGrad.addColorStop(0.5, '#0b0b18');
+            bgGrad.addColorStop(1, '#020204');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+            // 遠景山脈/大樓剪影
+            ctx.fillStyle = '#06060c';
+            ctx.beginPath();
+            ctx.moveTo(0, 180);
+            ctx.lineTo(100, 140);
+            ctx.lineTo(250, 160);
+            ctx.lineTo(400, 110);
+            ctx.lineTo(550, 150);
+            ctx.lineTo(700, 130);
+            ctx.lineTo(GAME_WIDTH, 170);
+            ctx.lineTo(GAME_WIDTH, 180);
+            ctx.closePath();
+            ctx.fill();
+
+            // 2. 繪製兩條賽道
+            ctx.fillStyle = '#11111e'; // 柏油色
+            ctx.fillRect(0, 100, GAME_WIDTH, 70); // 對手賽道
+            ctx.fillRect(0, 200, GAME_WIDTH, 70); // 玩家賽道
+
+            // 賽道分隔條 (上下)
+            ctx.fillStyle = '#222235';
+            ctx.fillRect(0, 96, GAME_WIDTH, 4);
+            ctx.fillRect(0, 170, GAME_WIDTH, 4);
+            ctx.fillRect(0, 196, GAME_WIDTH, 4);
+            ctx.fillRect(0, 270, GAME_WIDTH, 4);
+
+            // 虛線標線 (柏油中線)
+            // 隨車子前進模擬動態背景滾動 (速度越大，白色標線滾動越快)
+            const pSpeed = playerCar.speed;
+            const scrollOffset = (playerCar.distance * 80) % 80; // 縮放係數
+
+            ctx.save();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([20, 20]);
+            
+            // 繪製 P2 虛線
+            ctx.beginPath();
+            ctx.moveTo(-scrollOffset, 135);
+            ctx.lineTo(GAME_WIDTH + 80, 135);
+            ctx.stroke();
+
+            // 繪製 P1 虛線
+            ctx.beginPath();
+            ctx.moveTo(-scrollOffset, 235);
+            ctx.lineTo(GAME_WIDTH + 80, 235);
+            ctx.stroke();
+            ctx.restore();
+
+            // 3. 繪製 1/4 英里終點線 (Finish Line 棋盤格)
+            // 當完成度很高時，終點線會從右側現身
+            const trackPercentage = playerCar.distance / TRACK_LENGTH;
+            if (trackPercentage > 0.8) {
+                const finishX = GAME_WIDTH - 150 + ((1.0 - trackPercentage) * (GAME_WIDTH - 150));
+                ctx.save();
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 1;
+
+                // 畫兩格並排棋盤終點
+                const gridW = 8;
+                for (let ry = 96; ry < 274; ry += gridW * 2) {
+                    ctx.fillRect(finishX, ry, gridW, gridW);
+                    ctx.fillRect(finishX + gridW, ry + gridW, gridW, gridW);
+                }
+                ctx.restore();
+            }
+
+            // 4. 繪製粒子 (煙霧與車屁股尾流火焰)
+            smokeParticles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = 'rgba(150, 150, 170, 0.4)';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            flameParticles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = p.color;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 5. 繪製對手賽車 (美式跑車造型)
+            drawCar(opponentCar);
+
+            // 6. 繪製玩家賽車 (超跑流線造型)
+            drawCar(playerCar);
+        }
+
+        // 精緻跑車 SVG-like 手繪
+        function drawCar(car) {
+            ctx.save();
+            ctx.translate(car.x, car.y);
+
+            // 車底發光 (Neon Underglow)
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = car.color;
+            ctx.fillStyle = car.color;
+            ctx.fillRect(-35, 12, 70, 4);
+
+            // 車身主體
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowBlur = 0; // 關閉
+
+            // 根據不同車子繪製不一樣的頂級輪廓 (Player = 流線跑車, Opponent = 肌肉跑車)
+            ctx.fillStyle = car.id === 1 ? '#e11d48' : '#1e1b4b'; // 底色
+            ctx.beginPath();
+            if (car.id === 1) {
+                // 超跑造型 (P1)
+                ctx.moveTo(-45, 8);
+                ctx.lineTo(-42, -5);
+                ctx.lineTo(-20, -10); // 前擋
+                ctx.lineTo(10, -10);  // 車頂
+                ctx.lineTo(28, -2);   // 引擎蓋
+                ctx.lineTo(45, 2);    // 車頭
+                ctx.lineTo(45, 10);   // 前保桿
+                ctx.lineTo(-45, 10);
+            } else {
+                // 肌肉車造型 (P2 AI)
+                ctx.moveTo(-45, 10);
+                ctx.lineTo(-45, -6);
+                ctx.lineTo(-38, -6);  // 尾翼
+                ctx.lineTo(-22, -12); // 後玻璃
+                ctx.lineTo(12, -12);  // 車頂
+                ctx.lineTo(20, -4);   // 前玻璃
+                ctx.lineTo(42, -4);   // 車頭蓋
+                ctx.lineTo(45, 4);
+                ctx.lineTo(45, 10);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // 塗上噴漆塗裝
+            ctx.fillStyle = car.color;
+            ctx.fillRect(-15, -4, 35, 14);
+
+            // 車窗
+            ctx.fillStyle = '#0a0a0f';
+            ctx.beginPath();
+            ctx.moveTo(-12, -8);
+            ctx.lineTo(8, -8);
+            ctx.lineTo(14, -4);
+            ctx.lineTo(-12, -4);
+            ctx.closePath();
+            ctx.fill();
+
+            // 前大燈與尾燈
+            ctx.fillStyle = '#00ffff'; // 藍頭燈
+            ctx.fillRect(41, 1, 4, 3);
+            ctx.fillStyle = '#ef4444'; // 紅尾燈
+            ctx.fillRect(-45, -2, 3, 5);
+
+            // 輪胎 (前後兩顆黑色輪框加上鋁合金邊圈)
+            drawWheel(-22, 10);
+            drawWheel(22, 10);
+
+            // 若 NOS 發動中，顯示炫目的環繞防護罩效果
+            if (car.nosActive) {
+                ctx.strokeStyle = 'rgba(0, 240, 255, 0.4)';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(-50, -15, 100, 32);
+            }
+
+            ctx.restore();
+        }
+
+        function drawWheel(wx, wy) {
+            ctx.save();
+            ctx.translate(wx, wy);
+            
+            // 胎圈
+            ctx.fillStyle = '#050505';
+            ctx.beginPath();
+            ctx.arc(0, 0, 10, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 輪框
+            ctx.strokeStyle = '#cccccc';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 6, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // --- 11. 儀表板指針更新 ---
+
+        function updateDials() {
+            // 1. 時速與距離
+            speedDisplay.innerText = playerCar.speed.toFixed(0);
+            const remaining = Math.max(0, TRACK_LENGTH - playerCar.distance);
+            distanceDisplay.innerText = remaining.toFixed(0);
+
+            // 2. 檔位與轉速顯示
+            gearDisplay.innerText = playerCar.gear === 0 ? 'N' : playerCar.gear;
+            
+            // 如果起步打滑，轉速燈爆閃
+            if (playerCar.wheelspin > 0.3) {
+                gearDisplay.className = "text-4xl font-black text-amber-500 leading-none animate-pulse";
+            } else if (playerCar.rpm / playerCar.maxRpm >= 0.88) {
+                // 超出 88% 提醒換檔 (紅色爆閃)
+                gearDisplay.className = "text-4xl font-black text-red-500 leading-none animate-ping";
+            } else {
+                gearDisplay.className = "text-4xl font-black text-cyan-400 leading-none";
+            }
+
+            rpmDisplay.innerText = `${playerCar.rpm.toFixed(0)} RPM`;
+
+            // 指針旋轉 (-120deg ~ +120deg 代表 0 ~ 8000 RPM)
+            const rpmRatio = playerCar.rpm / playerCar.maxRpm;
+            const degrees = -120 + (rpmRatio * 240);
+            rpmPointer.style.transform = `rotate(${degrees}deg)`;
+
+            // 3. NOS 剩餘量指示按鈕背景
+            if (playerCar.nosAmount > 0) {
+                nosBtn.style.background = `linear-gradient(to top, #3b82f6 ${playerCar.nosAmount}%, #1e1b4b 0%)`;
+                nosBtn.disabled = false;
+            } else {
+                nosBtn.style.background = "#1e1b4b";
+                nosBtn.disabled = true;
+                nosBtn.innerText = "EMPTY";
+            }
+        }
+
+        // --- 12. 遊戲主迴圈 (Game Loop) ---
+
+        function gameLoop() {
+            updatePhysics();
+            updateParticles();
+            drawScene();
+            updateDials();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 啟動程式
+        window.onload = function() {
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
